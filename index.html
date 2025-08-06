@@ -1,0 +1,617 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>Física en Colores</title>
+    
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700&display=swap" rel="stylesheet">
+    <script src="https://unpkg.com/@phosphor-icons/web"></script>
+
+    <style>
+        html { scroll-behavior: smooth; }
+        body { font-family: 'Poppins', sans-serif; background-color: #1a1a2e; color: #e0e0e0; }
+        .content-section, .subsection-content, .magnitude-tab-content, .help-tab-content { display: none; animation: fadeIn 0.5s ease-in-out; }
+        .content-section.active, .subsection-content.active, .magnitude-tab-content.active, .help-tab-content.active { display: block; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: translateY(0); } }
+        .nav-button { transition: all 0.3s ease; transform-origin: center; }
+        .nav-button:hover { transform: scale(1.05) rotate(-2deg); box-shadow: 0 10px 20px rgba(0, 0, 0, 0.2); }
+        .nav-button.active { transform: scale(1.1); box-shadow: 0 0 25px var(--glow-color, #fff); border-color: var(--glow-color, #fff); }
+        .modal-overlay { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background-color: rgba(0,0,0,0.8); display: flex; justify-content: center; align-items: center; z-index: 1000; opacity: 0; pointer-events: none; transition: opacity 0.3s ease; backdrop-filter: blur(5px); }
+        .modal-overlay.visible { opacity: 1; pointer-events: auto; }
+        .modal-content { background: #161625; padding: 1rem; border-radius: 1rem; border: 2px solid #4f46e5; width: 90%; max-width: 600px; max-height: 90vh; display: flex; flex-direction: column; transform: scale(0.9); transition: transform 0.3s ease; }
+        .modal-overlay.visible .modal-content { transform: scale(1); }
+        .modal-body { overflow-y: auto; padding-right: 1rem; }
+        #gameCanvas { background-color: #0c0c1e; cursor: crosshair; image-rendering: -webkit-optimize-contrast; image-rendering: crisp-edges; }
+        
+        /* Estilos del Panel de Control Táctil */
+        #game-touch-controls { position: absolute; bottom: 20px; width: 100%; display: flex; justify-content: space-between; align-items: flex-end; padding: 0 20px; box-sizing: border-box; pointer-events: none; }
+        .d-pad, .action-buttons { pointer-events: auto; }
+        .d-pad { display: grid; grid-template-columns: 1fr 1fr 1fr; grid-template-rows: 1fr 1fr 1fr; width: 150px; height: 150px; }
+        .d-pad-btn { background-color: rgba(79, 70, 229, 0.6); border: 2px solid rgba(167, 139, 250, 0.7); display: flex; justify-content: center; align-items: center; color: white; font-size: 2rem; }
+        .d-pad-btn:active { background-color: rgba(167, 139, 250, 1); }
+        #touch-up { grid-column: 2; grid-row: 1; border-radius: 10px 10px 0 0; }
+        #touch-down { grid-column: 2; grid-row: 3; border-radius: 0 0 10px 10px; }
+        #touch-left { grid-column: 1; grid-row: 2; border-radius: 10px 0 0 10px; }
+        #touch-right { grid-column: 3; grid-row: 2; border-radius: 0 10px 10px 0; }
+        .action-buttons { display: flex; flex-direction: column; gap: 15px; }
+        .action-btn { width: 70px; height: 70px; border-radius: 50%; display: flex; justify-content: center; align-items: center; font-weight: bold; font-size: 1.5rem; color: white; border: 3px solid; }
+        .action-btn:active { transform: scale(0.95); }
+        #touch-shoot-action { background-color: #ef4444; border-color: #f87171; }
+        #touch-speed-up { background-color: #22c55e; border-color: #4ade80; }
+        #touch-speed-down { background-color: #f97316; border-color: #fb923c; }
+
+        @media (min-width: 1024px) { #game-touch-controls { display: none; } }
+        
+        #diploma-modal .modal-content { border-color: #facc15; }
+        #diploma-body { background-image: url('https://www.transparenttextures.com/patterns/stardust.png'); background-color: #1e293b; }
+        .quiz-option-label { display: block; background-color: #374151; padding: 0.75rem; border-radius: 0.5rem; border: 2px solid #4b5563; cursor: pointer; transition: all 0.2s ease; }
+        .quiz-option-label:hover { border-color: #a78bfa; }
+        input[type="radio"]:checked + .quiz-option-label { background-color: #4f46e5; border-color: #c4b5fd; }
+        .help-tab-button { transition: all 0.2s ease; border-bottom: 2px solid transparent; }
+        .help-tab-button.active { border-bottom-color: #a78bfa; color: #a78bfa; }
+        
+        .hud-element { background-color: rgba(0,0,0,0.4); padding: 4px 8px; border-radius: 6px; border: 1px solid rgba(255,255,255,0.2); }
+        .progress-bar-container { background-color: #334155; border-radius: 4px; overflow: hidden; height: 12px; width: 100px; border: 1px solid #64748b; }
+        .progress-bar { height: 100%; transition: width 0.3s ease; }
+        #shield-bar { background: linear-gradient(90deg, #3b82f6, #60a5fa); }
+        #speed-bar { background: linear-gradient(90deg, #f97316, #fb923c); }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col items-center p-4">
+
+    <div class="w-full max-w-6xl mx-auto bg-[#161625] rounded-2xl shadow-2xl p-4 sm:p-6 md:p-8 border-2 border-gray-700 relative">
+        
+        <button id="help-button" class="absolute top-4 right-4 bg-gradient-to-br from-teal-400 to-blue-500 text-white rounded-full p-3 shadow-lg hover:scale-110 transition-transform focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-offset-gray-800 focus:ring-teal-400 z-10">
+            <i class="ph-fill ph-question text-2xl"></i>
+        </button>
+
+        <header class="text-center mb-6">
+            <h1 class="text-4xl md:text-5xl font-bold text-transparent bg-clip-text bg-gradient-to-r from-purple-400 via-pink-500 to-red-500">Física en Colores</h1>
+            <p class="text-gray-400 mt-2">Una aventura de aprendizaje visual</p>
+        </header>
+
+        <nav class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-4 mb-8">
+            <button onclick="showSection('magnitudes')" class="nav-button p-4 rounded-xl bg-gradient-to-br from-blue-500 to-blue-700 text-white font-semibold flex flex-col items-center justify-center aspect-square" style="--glow-color: #3b82f6;"><i class="ph-ruler text-4xl mb-2"></i><span class="text-sm text-center">Magnitudes</span></button>
+            <button onclick="showSection('vectores')" class="nav-button p-4 rounded-xl bg-gradient-to-br from-purple-500 to-purple-700 text-white font-semibold flex flex-col items-center justify-center aspect-square" style="--glow-color: #8b5cf6;"><i class="ph-arrow-up-right text-4xl mb-2"></i><span class="text-sm text-center">Vectores</span></button>
+            <button onclick="showSection('graficas')" class="nav-button p-4 rounded-xl bg-gradient-to-br from-green-500 to-green-700 text-white font-semibold flex flex-col items-center justify-center aspect-square" style="--glow-color: #22c55e;"><i class="ph-chart-line-up text-4xl mb-2"></i><span class="text-sm text-center">Gráficas</span></button>
+            <button onclick="showSection('movimiento')" class="nav-button p-4 rounded-xl bg-gradient-to-br from-orange-500 to-orange-700 text-white font-semibold flex flex-col items-center justify-center aspect-square" style="--glow-color: #f97316;"><i class="ph-rocket-launch text-4xl mb-2"></i><span class="text-sm text-center">Movimiento</span></button>
+            <button onclick="showSection('juego')" class="nav-button col-span-2 sm:col-span-1 p-4 rounded-xl bg-gradient-to-br from-red-500 to-yellow-500 text-white font-semibold flex flex-col items-center justify-center aspect-square" style="--glow-color: #ef4444;"><i class="ph-game-controller text-4xl mb-2"></i><span class="text-sm text-center">Juego</span></button>
+        </nav>
+
+        <main id="content-container" class="overflow-x-auto">
+            <section id="home" class="content-section active text-center"><div class="p-8 bg-gray-800/50 rounded-lg"><h2 class="text-3xl font-bold text-white mb-4">¡Bienvenido/a!</h2><p class="text-gray-300 max-w-2xl mx-auto">Usa los botones de arriba para explorar los diferentes temas de física o para empezar la Aventura Cósmica.</p><i class="ph-atom text-8xl text-purple-400 mt-6 animate-spin" style="animation-duration: 10s;"></i></div></section>
+            
+            <section id="magnitudes" class="content-section"></section>
+            <section id="vectores" class="content-section"></section>
+            <section id="graficas" class="content-section"></section>
+            <section id="movimiento" class="content-section"></section>
+
+            <section id="juego" class="content-section">
+                <div id="game-intro" class="text-center">
+                    <h2 class="text-3xl font-bold text-yellow-400 mb-2">Misión: Defensor del Cosmos</h2>
+                    <p class="mb-4 text-gray-300">¡Piloto! Una lluvia de asteroides y bólidos amenaza nuestro sector. ¡Toma los controles de la nave "Centella" y sobrevive!</p>
+                    <div class="flex flex-col sm:flex-row items-center justify-center gap-4 bg-gray-900/50 p-4 rounded-lg">
+                        <label for="game-time-input" class="font-semibold text-lg">Tiempo de Misión (s):</label>
+                        <input type="number" id="game-time-input" value="60" min="10" max="300" class="bg-gray-700 border border-gray-600 rounded-lg p-2 w-24 text-center text-xl">
+                        <label for="question-count-input" class="font-semibold text-lg">Nº Preguntas:</label>
+                        <input type="number" id="question-count-input" value="5" min="5" max="30" class="bg-gray-700 border border-gray-600 rounded-lg p-2 w-24 text-center text-xl">
+                    </div>
+                    <button id="start-game-btn" class="mt-6 bg-gradient-to-r from-red-500 to-yellow-500 text-white font-bold py-3 px-8 rounded-full text-xl hover:scale-105 transition-transform">
+                        <i class="ph-fill ph-rocket-launch mr-2"></i>¡COMENZAR MISIÓN!
+                    </button>
+                </div>
+                <div id="game-area" class="hidden relative">
+                    <div id="game-hud" class="absolute top-0 left-0 right-0 p-2 bg-black/30 flex flex-wrap justify-between items-center text-sm sm:text-base z-10 gap-2">
+                        <div class="hud-element"><strong class="text-red-400">PUNTAJE:</strong> <span id="score-display">0</span></div>
+                        <div class="hud-element flex items-center gap-2">
+                            <strong class="text-blue-400">ESCUDO:</strong>
+                            <div class="progress-bar-container"><div id="shield-bar" class="progress-bar"></div></div>
+                        </div>
+                        <div class="hud-element flex items-center gap-2">
+                            <strong class="text-orange-400">VELOCIDAD:</strong>
+                            <div class="progress-bar-container"><div id="speed-bar" class="progress-bar"></div></div>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <button id="pause-btn" class="bg-yellow-500/70 hover:bg-yellow-500 p-2 rounded-full"><i class="ph-fill ph-pause text-xl"></i></button>
+                            <button id="restart-btn" class="bg-red-500/70 hover:bg-red-500 p-2 rounded-full"><i class="ph-fill ph-arrow-clockwise text-xl"></i></button>
+                        </div>
+                        <div class="hud-element"><strong class="text-cyan-400">TIEMPO:</strong> <span id="time-display">60</span>s</div>
+                    </div>
+                    <canvas id="gameCanvas"></canvas>
+                    <div id="game-touch-controls">
+                        <div class="d-pad">
+                            <div id="touch-up" class="d-pad-btn"><i class="ph-fill ph-caret-up"></i></div>
+                            <div id="touch-down" class="d-pad-btn"><i class="ph-fill ph-caret-down"></i></div>
+                            <div id="touch-left" class="d-pad-btn"><i class="ph-fill ph-caret-left"></i></div>
+                            <div id="touch-right" class="d-pad-btn"><i class="ph-fill ph-caret-right"></i></div>
+                        </div>
+                        <div class="action-buttons">
+                            <button id="touch-speed-up" class="action-btn">X</button>
+                            <button id="touch-speed-down" class="action-btn">Z</button>
+                            <button id="touch-shoot-action" class="action-btn"><i class="ph-fill ph-shooting-star"></i></button>
+                        </div>
+                    </div>
+                </div>
+            </section>
+        </main>
+
+        <footer class="text-center text-gray-500 text-sm mt-8 pt-4 border-t border-gray-700">
+            Autor: MSc Luis Hernando Blandón Dávila, asistido por Gemini AI.
+        </footer>
+    </div>
+
+    <!-- Modales -->
+    <div id="help-modal-overlay" class="modal-overlay">
+        <div id="help-modal" class="modal-content">
+            <div class="flex justify-between items-center mb-4 border-b border-gray-700 pb-2">
+                <h3 class="text-2xl font-bold text-teal-300 flex items-center"><i class="ph-fill ph-info mr-2"></i>Información</h3>
+                <button id="close-help-modal" class="text-gray-400 hover:text-white text-3xl">&times;</button>
+            </div>
+            <div class="border-b border-gray-600 mb-4">
+                <nav class="flex space-x-4">
+                    <button onclick="showHelpTab('ayuda')" class="help-tab-button py-2 px-4 font-semibold">Ayuda</button>
+                    <button onclick="showHelpTab('creditos')" class="help-tab-button py-2 px-4 font-semibold">Créditos</button>
+                    <button onclick="showHelpTab('licencia')" class="help-tab-button py-2 px-4 font-semibold">Licencia</button>
+                </nav>
+            </div>
+            <div id="help-modal-body" class="modal-body">
+                <div id="ayuda-tab" class="help-tab-content space-y-4">
+                    <p><strong>¡Bienvenido a Física en Colores!</strong> Esta aplicación está diseñada para hacer que el aprendizaje de la física sea una experiencia interactiva y visualmente atractiva.</p>
+                    <div>
+                        <h4 class="font-bold text-lg text-purple-400">Juego: Misión Defensor del Cosmos</h4>
+                        <p>¡El módulo de juego ha sido completamente renovado! Ahora eres un piloto espacial.</p>
+                        <ul class="list-disc list-inside ml-4 mt-2 space-y-1 text-gray-400">
+                            <li><strong>Objetivo:</strong> Destruye tantos asteroides como puedas antes de que se acabe el tiempo.</li>
+                            <li><strong>Controles (PC):</strong> Usa las <kbd>Flechas Direccionales</kbd> para mover la nave. Presiona la <kbd>Barra Espaciadora</kbd> para disparar. Usa <kbd>X</kbd> para aumentar la velocidad y <kbd>Z</kbd> para disminuirla.</li>
+                            <li><strong>Controles (Táctil):</strong> Usa el panel de control en pantalla.</li>
+                            <li><strong>¡Cuidado con los Bólidos!</strong> Si un bólido naranja te golpea, se activará tu escudo. Si el escudo se agota, deberás responder una pregunta de física para continuar.</li>
+                        </ul>
+                    </div>
+                </div>
+                <div id="creditos-tab" class="help-tab-content space-y-4">
+                    <div>
+                        <h4 class="font-bold text-lg text-purple-400">Autor Principal</h4>
+                        <p class="text-gray-300">MSc Luis Hernando Blandón Dávila</p>
+                    </div>
+                    <div>
+                        <h4 class="font-bold text-lg text-purple-400">Asistencia de Inteligencia Artificial</h4>
+                        <p class="text-gray-300">Esta aplicación fue desarrollada con la colaboración y asistencia de <strong>Gemini</strong>, un modelo de lenguaje grande de Google.</p>
+                    </div>
+                </div>
+                <div id="licencia-tab" class="help-tab-content space-y-4">
+                    <div>
+                        <h4 class="font-bold text-lg text-purple-400">Derechos de Autor</h4>
+                        <p class="text-gray-300">&copy; <span id="copyright-year"></span> MSc Luis Hernando Blandón Dávila. Todos los derechos reservados.</p>
+                    </div>
+                    <div>
+                        <h4 class="font-bold text-lg text-purple-400">Términos de Uso</h4>
+                        <p class="text-gray-300">Esta aplicación se proporciona para uso educativo y personal de forma gratuita. Queda estrictamente prohibida la reproducción, distribución o modificación sin la autorización explícita y por escrito del autor.</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div id="diploma-modal-overlay" class="modal-overlay">
+        <div id="diploma-modal" class="modal-content">
+             <div class="flex justify-between items-center mb-4">
+                <h3 class="text-2xl font-bold text-yellow-300 flex items-center"><i class="ph-fill ph-seal-check mr-2"></i>Misión Cumplida</h3>
+                <button id="close-diploma-modal" class="text-gray-400 hover:text-white text-3xl">&times;</button>
+            </div>
+            <div id="diploma-body" class="p-4 rounded-lg border-2 border-yellow-400 text-center">
+                <h4 class="text-3xl font-bold text-white">Diploma Intergaláctico</h4>
+                <p class="text-yellow-200 mt-2">Otorgado al Piloto de la Nave "Centella"</p>
+                <div class="my-6">
+                    <p class="text-lg">Por su valentía en la defensa del sector 7G.</p>
+                    <p class="text-5xl font-bold text-yellow-300 my-4" id="diploma-rating"></p>
+                </div>
+                <div class="bg-slate-800/50 p-4 rounded-md text-left">
+                    <h5 class="font-bold text-lg text-center mb-2 text-cyan-300">Bitácora de Misión</h5>
+                    <p><strong>Puntaje Final:</strong> <span id="diploma-score" class="font-bold text-white"></span></p>
+                    <p><strong>Asteroides Destruidos:</strong> <span id="diploma-asteroids" class="font-bold text-white"></span></p>
+                    <p><strong>Tiempo de Misión:</strong> <span id="diploma-time" class="font-bold text-white"></span> segundos</p>
+                </div>
+                 <button id="play-again-btn" class="mt-6 bg-gradient-to-r from-green-500 to-teal-500 text-white font-bold py-2 px-6 rounded-full text-lg hover:scale-105 transition-transform">¡Jugar de Nuevo!</button>
+            </div>
+        </div>
+    </div>
+    <div id="quiz-modal-overlay" class="modal-overlay">
+        <div class="modal-content border-orange-400">
+            <h3 class="text-2xl font-bold text-orange-300 flex items-center mb-4"><i class="ph-fill ph-fire-simple mr-2"></i>¡Alerta de Bólido!</h3>
+            <div class="modal-body space-y-4">
+                <p>¡Un bólido te ha golpeado! Demuestra tus conocimientos para reparar la nave.</p>
+                <p id="quiz-question-text" class="text-lg font-semibold"></p>
+                <div id="quiz-options-container" class="space-y-3"></div>
+                <button id="submit-quiz-btn" class="w-full mt-4 bg-green-600 hover:bg-green-700 text-white font-bold py-2 px-4 rounded-lg">Enviar Respuesta</button>
+            </div>
+        </div>
+    </div>
+    <div id="feedback-modal-overlay" class="modal-overlay">
+        <div class="modal-content">
+            <div id="feedback-modal-body" class="p-4 rounded-lg text-center space-y-4">
+                <h4 id="feedback-title" class="text-3xl font-bold"></h4>
+                <p id="feedback-text" class="text-lg"></p>
+                <button id="accept-feedback-btn" class="mt-4 bg-blue-600 hover:bg-blue-700 text-white font-bold py-2 px-6 rounded-lg">Aceptar</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- SVG Definitions -->
+    <svg width="0" height="0" style="position:absolute">
+        <defs>
+            <filter id="glow">
+                <feGaussianBlur stdDeviation="3.5" result="coloredBlur"></feGaussianBlur>
+                <feMerge>
+                    <feMergeNode in="coloredBlur"></feMergeNode>
+                    <feMergeNode in="SourceGraphic"></feMergeNode>
+                </feMerge>
+            </filter>
+            <radialGradient id="asteroid-gradient" cx="30%" cy="30%" r="70%">
+                <stop offset="0%" stop-color="#d1d5db"></stop>
+                <stop offset="50%" stop-color="#6b7280"></stop>
+                <stop offset="100%" stop-color="#374151"></stop>
+            </radialGradient>
+            <radialGradient id="hazard-gradient" cx="50%" cy="50%" r="50%">
+                <stop offset="0%" stop-color="#fef08a"></stop>
+                <stop offset="50%" stop-color="#f97316"></stop>
+                <stop offset="100%" stop-color="#ef4444"></stop>
+            </radialGradient>
+        </defs>
+    </svg>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            showSection('home');
+            document.getElementById('copyright-year').textContent = new Date().getFullYear();
+            
+            const helpModalOverlay = document.getElementById('help-modal-overlay');
+            document.getElementById('help-button').addEventListener('click', () => {
+                helpModalOverlay.classList.add('visible');
+                showHelpTab('ayuda');
+            });
+            document.getElementById('close-help-modal').addEventListener('click', () => helpModalOverlay.classList.remove('visible'));
+        });
+
+        function showSection(sectionId) {
+            document.querySelectorAll('.content-section').forEach(s => s.classList.remove('active'));
+            document.querySelectorAll('.nav-button').forEach(b => b.classList.remove('active'));
+            document.getElementById(sectionId)?.classList.add('active');
+            document.querySelector(`button[onclick="showSection('${sectionId}')"]`)?.classList.add('active');
+            if (sectionId === 'juego') initGame();
+        }
+
+        function showHelpTab(tabId) {
+            document.querySelectorAll('.help-tab-content').forEach(t => t.classList.remove('active'));
+            document.getElementById(`${tabId}-tab`)?.classList.add('active');
+            document.querySelectorAll('.help-tab-button').forEach(b => b.classList.remove('active'));
+            document.querySelector(`button[onclick="showHelpTab('${tabId}')"]`)?.classList.add('active');
+        }
+        
+        function initGame() {
+            const gameIntro = document.getElementById('game-intro');
+            const gameArea = document.getElementById('game-area');
+            const startBtn = document.getElementById('start-game-btn');
+            const timeInput = document.getElementById('game-time-input');
+            const questionCountInput = document.getElementById('question-count-input');
+            const canvas = document.getElementById('gameCanvas');
+            const ctx = canvas.getContext('2d');
+            const scoreDisplay = document.getElementById('score-display');
+            const timeDisplay = document.getElementById('time-display');
+            const shieldBar = document.getElementById('shield-bar');
+            const speedBar = document.getElementById('speed-bar');
+            const pauseBtn = document.getElementById('pause-btn');
+            const restartBtn = document.getElementById('restart-btn');
+            const diplomaModal = document.getElementById('diploma-modal-overlay');
+            const quizModal = document.getElementById('quiz-modal-overlay');
+            const feedbackModal = document.getElementById('feedback-modal-overlay');
+            
+            let player, bullets, asteroids, hazards, score, timeLeft, gameInterval, gameLoopId, keys = {}, isPaused = false, quizScore = 0, hazardInterval, particles = [], stars = [];
+
+            const SHIP_SIZE = 30, BULLET_SPEED = 7, ASTEROID_SPEED = 0.5, ASTEROID_SIZE = 100;
+            const ASTEROID_VERTICES = 10, ASTEROID_JAG = 0.4, HAZARD_SPEED = 2, MAX_ASTEROIDS = 10, MAX_HAZARDS = 3;
+            const questions = [
+                { q: "Un vector tiene magnitud y...", a: "Dirección", o: ["Velocidad", "Masa", "Tiempo"] },
+                { q: "¿Cuál es la unidad de aceleración en el SI?", a: "m/s²", o: ["m/s", "kg", "N"] },
+                { q: "En un MRU, la velocidad es...", a: "Constante", o: ["Cero", "Variable", "Acelerada"] },
+                { q: "La suma de dos vectores se llama...", a: "Vector resultante", o: ["Vector escalar", "Vector nulo", "Vector unitario"] }
+            ];
+
+            function setupGame() {
+                gameArea.classList.remove('hidden');
+                gameIntro.classList.add('hidden');
+                diplomaModal.classList.remove('visible');
+                isPaused = false;
+                pauseBtn.innerHTML = '<i class="ph-fill ph-pause text-xl"></i>';
+
+                canvas.width = gameArea.clientWidth;
+                canvas.height = Math.max(400, window.innerHeight * 0.7);
+
+                player = { x: canvas.width / 2, y: canvas.height / 2, r: SHIP_SIZE / 2, a: -Math.PI / 2, vel: { x: 0, y: 0 }, speed: 2, maxSpeed: 7, canShoot: true, shield: 100, maxShield: 100, invincible: true, invincibilityTime: 180 };
+                asteroids = []; createAsteroidBelt(3);
+                hazards = [];
+                bullets = [];
+                particles = [];
+                createStars();
+                score = 0;
+                quizScore = 0;
+                timeLeft = parseInt(timeInput.value);
+                updateHUD();
+
+                keys = {};
+                document.addEventListener('keydown', (e) => keys[e.code] = true);
+                document.addEventListener('keyup', (e) => keys[e.code] = false);
+
+                clearInterval(gameInterval);
+                clearInterval(hazardInterval);
+                cancelAnimationFrame(gameLoopId);
+                gameInterval = setInterval(updateTime, 1000);
+                hazardInterval = setInterval(spawnHazard, 5000);
+                gameLoopId = requestAnimationFrame(gameLoop);
+            }
+
+            function createStars() {
+                stars = [];
+                for(let i = 0; i < 100; i++) {
+                    stars.push({
+                        x: Math.random() * canvas.width,
+                        y: Math.random() * canvas.height,
+                        r: Math.random() * 1.5,
+                        opacity: Math.random() * 0.5 + 0.2,
+                        layer: Math.ceil(Math.random() * 3)
+                    });
+                }
+            }
+
+            function createAsteroidBelt(num) { for (let i = 0; i < num; i++) if(asteroids.length < MAX_ASTEROIDS) asteroids.push(newAsteroid()); }
+            function newAsteroid(x, y, r) {
+                const radius = r || Math.ceil(ASTEROID_SIZE / 2);
+                let posX = x, posY = y;
+                if (posX === undefined) {
+                    do {
+                        posX = Math.random() < 0.5 ? Math.random() * canvas.width : (Math.random() < 0.5 ? 0 - radius : canvas.width + radius);
+                        posY = Math.random() < 0.5 ? Math.random() * canvas.height : (Math.random() < 0.5 ? 0 - radius : canvas.height + radius);
+                    } while (distBetweenPoints(player.x, player.y, posX, posY) < radius * 2 + player.r);
+                }
+                const level = 1; // Velocidad constante
+                const roid = { x: posX, y: posY, r: radius, a: Math.random() * Math.PI * 2, vert: Math.floor(Math.random() * (ASTEROID_VERTICES + 1) + ASTEROID_VERTICES / 2), offs: [], vel: { x: Math.random() * ASTEROID_SPEED * level * (Math.random() < 0.5 ? 1 : -1), y: Math.random() * ASTEROID_SPEED * level * (Math.random() < 0.5 ? 1 : -1) } };
+                for (let i = 0; i < roid.vert; i++) roid.offs.push(Math.random() * ASTEROID_JAG * 2 + 1 - ASTEROID_JAG);
+                return roid;
+            }
+            function spawnHazard() {
+                if(isPaused || hazards.length >= MAX_HAZARDS) return;
+                const edge = Math.floor(Math.random() * 4);
+                let x, y;
+                if (edge === 0) { x = 0; y = Math.random() * canvas.height; }
+                else if (edge === 1) { x = canvas.width; y = Math.random() * canvas.height; }
+                else if (edge === 2) { x = Math.random() * canvas.width; y = 0; }
+                else { x = Math.random() * canvas.width; y = canvas.height; }
+                const angleToPlayer = Math.atan2(player.y - y, player.x - x);
+                hazards.push({ x, y, r: 10, vx: Math.cos(angleToPlayer) * HAZARD_SPEED, vy: Math.sin(angleToPlayer) * HAZARD_SPEED });
+            }
+
+            function distBetweenPoints(x1, y1, x2, y2) { return Math.sqrt(Math.pow(x2 - x1, 2) + Math.pow(y2 - y1, 2)); }
+            
+            function shootLaser() {
+                if (player.canShoot && !isPaused) {
+                    bullets.push({ x: player.x, y: player.y, xv: Math.cos(player.a) * BULLET_SPEED, yv: Math.sin(player.a) * BULLET_SPEED });
+                    player.canShoot = false;
+                    setTimeout(() => player.canShoot = true, 300);
+                }
+            }
+
+            function updateTime() { if (!isPaused) { timeLeft--; updateHUD(); if (timeLeft <= 0) endGame(); if(player.shield < player.maxShield) player.shield = Math.min(player.maxShield, player.shield + 0.5); } }
+            function updateHUD() {
+                scoreDisplay.textContent = score;
+                timeDisplay.textContent = timeLeft;
+                shieldBar.style.width = `${(player.shield / player.maxShield) * 100}%`;
+                speedBar.style.width = `${((player.speed -1) / (player.maxSpeed -1)) * 100}%`;
+            }
+            
+            function togglePause() {
+                isPaused = !isPaused;
+                pauseBtn.innerHTML = isPaused ? '<i class="ph-fill ph-play text-xl"></i>' : '<i class="ph-fill ph-pause text-xl"></i>';
+                if (!isPaused) gameLoopId = requestAnimationFrame(gameLoop);
+            }
+
+            function endGame() {
+                isPaused = true;
+                cancelAnimationFrame(gameLoopId);
+                clearInterval(gameInterval);
+                clearInterval(hazardInterval);
+                const finalScore = score + quizScore;
+                const rating = Math.max(0, Math.min(5, Math.floor(finalScore / 1500)));
+                let stars = Array(5).fill('☆').fill('★', 0, rating).join('');
+                document.getElementById('diploma-rating').textContent = stars;
+                document.getElementById('diploma-score').textContent = `${finalScore} (Juego: ${score} + Quiz: ${quizScore})`;
+                document.getElementById('diploma-asteroids').textContent = Math.floor(score / 50);
+                document.getElementById('diploma-time').textContent = timeInput.value;
+                diplomaModal.classList.add('visible');
+            }
+
+            function triggerQuiz() {
+                isPaused = true;
+                const question = questions[Math.floor(Math.random() * questions.length)];
+                document.getElementById('quiz-question-text').textContent = question.q;
+                const optionsContainer = document.getElementById('quiz-options-container');
+                optionsContainer.innerHTML = '';
+                const options = [question.a, ...question.o].sort(() => Math.random() - 0.5);
+                options.forEach((opt, i) => {
+                    optionsContainer.innerHTML += `<div><input type="radio" name="quiz" id="opt${i}" value="${opt}" class="hidden"><label for="opt${i}" class="quiz-option-label">${opt}</label></div>`;
+                });
+                quizModal.dataset.correctAnswer = question.a;
+                quizModal.classList.add('visible');
+            }
+
+            function submitQuiz() {
+                const selected = document.querySelector('input[name="quiz"]:checked');
+                if (!selected) return;
+                const isCorrect = selected.value === quizModal.dataset.correctAnswer;
+                quizModal.classList.remove('visible');
+                
+                document.getElementById('feedback-title').textContent = isCorrect ? "¡Correcto!" : "Incorrecto";
+                document.getElementById('feedback-title').className = `text-3xl font-bold ${isCorrect ? 'text-green-400' : 'text-red-400'}`;
+                document.getElementById('feedback-text').textContent = isCorrect ? "¡Sistemas reparados! Escudo restaurado. +500 puntos." : `La respuesta correcta era: ${quizModal.dataset.correctAnswer}.`;
+                if(isCorrect) { score += 500; quizScore += 500; player.shield = player.maxShield; }
+                
+                feedbackModal.classList.add('visible');
+            }
+
+            function createParticles(x, y, count, color) {
+                for(let i=0; i < count; i++) {
+                    particles.push({
+                        x: x, y: y,
+                        vx: Math.random() * 4 - 2, vy: Math.random() * 4 - 2,
+                        life: Math.random() * 30 + 20, color: color
+                    });
+                }
+            }
+
+            function gameLoop() {
+                if (isPaused) { updateHUD(); return; }
+
+                // --- INPUT Y MOVIMIENTO ---
+                if (keys['KeyX']) player.speed = Math.min(player.maxSpeed, player.speed + 0.1);
+                if (keys['KeyZ']) player.speed = Math.max(1, player.speed - 0.1);
+
+                let moveX = (keys['ArrowRight'] ? 1 : 0) - (keys['ArrowLeft'] ? 1 : 0);
+                let moveY = (keys['ArrowDown'] ? 1 : 0) - (keys['ArrowUp'] ? 1 : 0);
+                
+                if(moveX !== 0 || moveY !== 0) {
+                    player.a = Math.atan2(moveY, moveX);
+                    player.vel.x = moveX * player.speed;
+                    player.vel.y = moveY * player.speed;
+                } else {
+                    player.vel.x *= 0.95; // Fricción
+                    player.vel.y *= 0.95;
+                }
+
+                player.x += player.vel.x;
+                player.y += player.vel.y;
+
+                if (keys['Space']) shootLaser();
+                
+                if(player.invincibilityTime > 0) player.invincibilityTime--;
+                player.invincible = player.invincibilityTime > 0;
+
+                // --- DIBUJAR ---
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+                
+                // Fondo Parallax
+                stars.forEach(star => {
+                    const parallaxX = star.x - (player.x / (10 * star.layer));
+                    const parallaxY = star.y - (player.y / (10 * star.layer));
+                    ctx.fillStyle = `rgba(255, 255, 255, ${star.opacity * (Math.random() > 0.99 ? 1 : 0.5)})`;
+                    ctx.beginPath();
+                    ctx.arc(parallaxX % canvas.width, parallaxY % canvas.height, star.r, 0, Math.PI * 2);
+                    ctx.fill();
+                });
+
+                // Dibujar nave
+                ctx.save();
+                ctx.translate(player.x, player.y);
+                ctx.rotate(player.a);
+                ctx.strokeStyle = player.invincible ? (Math.floor(player.invincibilityTime / 10) % 2 ? "white" : "grey") : "white";
+                ctx.lineWidth = 2;
+                ctx.beginPath(); // Cuerpo
+                ctx.moveTo(15, 0); ctx.lineTo(-10, 12); ctx.lineTo(-5, 0); ctx.lineTo(-10, -12); ctx.closePath(); ctx.fillStyle = "#9ca3af"; ctx.fill(); ctx.stroke();
+                ctx.fillStyle = "#60a5fa"; // Cabina
+                ctx.beginPath(); ctx.arc(5, 0, 4, 0, Math.PI * 2); ctx.fill();
+                ctx.restore();
+
+                // Propulsor
+                if (Math.abs(player.vel.x) > 0.1 || Math.abs(player.vel.y) > 0.1) {
+                    ctx.save();
+                    ctx.translate(player.x, player.y);
+                    ctx.rotate(player.a);
+                    const flameSize = (player.speed / player.maxSpeed) * 15 + Math.random() * 5;
+                    const flamePath = new Path2D(`M-8 8 L -8 -8 L -${8 + flameSize} 0 Z`);
+                    ctx.fillStyle = `rgba(0, 150, 255, ${0.5 + Math.random() * 0.5})`;
+                    ctx.filter = "url(#glow)";
+                    ctx.fill(flamePath);
+                    ctx.restore();
+                }
+
+                bullets.forEach(b => { b.x += b.xv; b.y += b.yv; ctx.fillStyle = "cyan"; ctx.fillRect(b.x - 2, b.y - 2, 4, 4); });
+                asteroids.forEach(a => { a.x += a.vel.x; a.y += a.vel.y; drawPolygon(a.x, a.y, a.r, a.vert, a.offs, "url(#asteroid-gradient)"); });
+                hazards.forEach(h => { h.x += h.vx; h.y += h.vy; ctx.fillStyle = "url(#hazard-gradient)"; ctx.beginPath(); ctx.arc(h.x, h.y, h.r, 0, Math.PI * 2); ctx.fill(); createParticles(h.x, h.y, 1, 'rgba(255,100,0,0.5)'); });
+                particles.forEach((p, i) => { p.x += p.vx; p.y += p.vy; p.life--; ctx.fillStyle = p.color; ctx.globalAlpha = p.life / 50; ctx.fillRect(p.x, p.y, 2, 2); if(p.life <= 0) particles.splice(i, 1); });
+                ctx.globalAlpha = 1;
+
+                checkCollisionsAndBoundaries();
+                updateHUD();
+                gameLoopId = requestAnimationFrame(gameLoop);
+            }
+            
+            function drawPolygon(x, y, r, vert, offs, color) {
+                ctx.fillStyle = color; ctx.strokeStyle = "#9ca3af"; ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.moveTo(x + r * offs[0] * Math.cos(0), y + r * offs[0] * Math.sin(0));
+                for (let j = 1; j < vert; j++) ctx.lineTo(x + r * offs[j] * Math.cos(j * Math.PI * 2 / vert), y + r * offs[j] * Math.sin(j * Math.PI * 2 / vert));
+                ctx.closePath(); ctx.fill(); ctx.stroke();
+            }
+
+            function checkCollisionsAndBoundaries() {
+                for (let i = asteroids.length - 1; i >= 0; i--) {
+                    for (let j = bullets.length - 1; j >= 0; j--) {
+                        if (distBetweenPoints(asteroids[i].x, asteroids[i].y, bullets[j].x, bullets[j].y) < asteroids[i].r) {
+                            createParticles(asteroids[i].x, asteroids[i].y, 20, "slategrey");
+                            if (asteroids[i].r > ASTEROID_SIZE / 4) {
+                                asteroids.push(newAsteroid(asteroids[i].x, asteroids[i].y, Math.ceil(asteroids[i].r / 2)));
+                                asteroids.push(newAsteroid(asteroids[i].x, asteroids[i].y, Math.ceil(asteroids[i].r / 2)));
+                                score += 50;
+                            } else score += 100;
+                            asteroids.splice(i, 1);
+                            bullets.splice(j, 1);
+                            break;
+                        }
+                    }
+                }
+                
+                if (!player.invincible) {
+                    const checkHit = (obj) => {
+                        if (distBetweenPoints(player.x, player.y, obj.x, obj.y) < player.r + obj.r) {
+                            player.shield -= 34;
+                            createParticles(player.x, player.y, 15, "#60a5fa");
+                            player.invincibilityTime = 60;
+                            if (player.shield <= 0) {
+                                triggerQuiz();
+                                player.shield = 0;
+                            }
+                            return true;
+                        }
+                        return false;
+                    };
+                    for (let i = hazards.length - 1; i >= 0; i--) if (checkHit(hazards[i])) { hazards.splice(i, 1); return; }
+                    for (let i = asteroids.length - 1; i >= 0; i--) if (checkHit(asteroids[i])) { asteroids.splice(i, 1); return; }
+                }
+                
+                [player, ...bullets, ...hazards].forEach((obj) => {
+                    const r = obj.r || 0;
+                    if (obj.x < -r) obj.x = canvas.width + r; else if (obj.x > canvas.width + r) obj.x = -r;
+                    if (obj.y < -r) obj.y = canvas.height + r; else if (obj.y > canvas.height + r) obj.y = -r;
+                });
+                if (asteroids.length == 0) createAsteroidBelt(3);
+            }
+
+            startBtn.addEventListener('click', setupGame);
+            restartBtn.addEventListener('click', setupGame);
+            pauseBtn.addEventListener('click', togglePause);
+            document.getElementById('submit-quiz-btn').addEventListener('click', submitQuiz);
+            document.getElementById('accept-feedback-btn').addEventListener('click', () => { feedbackModal.classList.remove('visible'); isPaused = false; requestAnimationFrame(gameLoop); });
+            document.getElementById('close-diploma-modal').addEventListener('click', () => diplomaModal.classList.remove('visible'));
+            document.getElementById('play-again-btn').addEventListener('click', setupGame);
+            
+            const touchControls = { 'touch-up': 'ArrowUp', 'touch-down': 'ArrowDown', 'touch-left': 'ArrowLeft', 'touch-right': 'ArrowRight', 'touch-speed-up': 'KeyX', 'touch-speed-down': 'KeyZ' };
+            for(const [id, key] of Object.entries(touchControls)) {
+                const el = document.getElementById(id);
+                el.addEventListener('touchstart', (e) => { e.preventDefault(); keys[key] = true; }, {passive: false});
+                el.addEventListener('touchend', (e) => { e.preventDefault(); keys[key] = false; }, {passive: false});
+            }
+            document.getElementById('touch-shoot-action').addEventListener('touchstart', (e) => { e.preventDefault(); shootLaser(); }, {passive: false});
+        }
+    </script>
+</body>
+</html>
